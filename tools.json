@@ -1,0 +1,177 @@
+[
+  {
+    "name": "create_case",
+    "description": "Create a new FOUND-animal case once you have at least a photo or description, a location, and an urgency level. Returns a case_id. Call this before alerting anyone.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "reporter_id": {"type": "string", "description": "Chat ID of the person reporting."},
+        "species": {"type": "string", "enum": ["cat", "dog", "other", "unknown"]},
+        "description": {"type": "string", "description": "Appearance from the photo: colour, markings, size, collar/tag, body condition."},
+        "count": {"type": "integer", "description": "Number of animals (e.g. 4 for a litter).", "default": 1},
+        "location": {
+          "type": "object",
+          "properties": {
+            "lat": {"type": "number"},
+            "lng": {"type": "number"},
+            "text": {"type": "string", "description": "Community, building or landmark, as described."}
+          },
+          "required": ["text"]
+        },
+        "urgency": {"type": "string", "enum": ["urgent", "normal"]},
+        "condition_flags": {
+          "type": "array",
+          "items": {"type": "string", "enum": ["injured", "heat_stress", "trapped", "young_alone", "sick", "road_danger", "abandonment_signs", "collar_or_tag", "seems_ok"]}
+        },
+        "photo_ids": {"type": "array", "items": {"type": "string"}},
+        "notes": {"type": "string"}
+      },
+      "required": ["reporter_id", "species", "description", "location", "urgency"]
+    }
+  },
+  {
+    "name": "create_lost_report",
+    "description": "Register a pet reported LOST by its owner. Returns a lost_report_id.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "owner_id": {"type": "string"},
+        "pet_name": {"type": "string"},
+        "species": {"type": "string", "enum": ["cat", "dog", "other"]},
+        "description": {"type": "string", "description": "Breed, colour, marks, collar."},
+        "microchipped": {"type": "boolean"},
+        "last_seen": {
+          "type": "object",
+          "properties": {
+            "lat": {"type": "number"},
+            "lng": {"type": "number"},
+            "text": {"type": "string"},
+            "when": {"type": "string", "description": "ISO date-time or plain description, e.g. 'yesterday evening'."}
+          },
+          "required": ["text"]
+        },
+        "photo_ids": {"type": "array", "items": {"type": "string"}}
+      },
+      "required": ["owner_id", "species", "description", "last_seen"]
+    }
+  },
+  {
+    "name": "search_lost_pets",
+    "description": "Search open LOST-pet reports that could match a found animal. Returns candidates with a match score (0-1). Treat scores below 0.7 as weak.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "case_id": {"type": "string"},
+        "species": {"type": "string", "enum": ["cat", "dog", "other", "unknown"]},
+        "description": {"type": "string"},
+        "lat": {"type": "number"},
+        "lng": {"type": "number"},
+        "radius_km": {"type": "number", "default": 5},
+        "lost_within_days": {"type": "integer", "default": 30}
+      },
+      "required": ["species", "description"]
+    }
+  },
+  {
+    "name": "search_found_cases",
+    "description": "Search open FOUND-animal cases that could match a lost pet. Returns candidates with a match score (0-1).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "lost_report_id": {"type": "string"},
+        "species": {"type": "string", "enum": ["cat", "dog", "other"]},
+        "description": {"type": "string"},
+        "lat": {"type": "number"},
+        "lng": {"type": "number"},
+        "radius_km": {"type": "number", "default": 10}
+      },
+      "required": ["species", "description"]
+    }
+  },
+  {
+    "name": "find_nearby_help",
+    "description": "Find vets, rescues, shelters or registered volunteers near a location. Use emergency=true for urgent cases to return only places open now that accept emergencies.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "lat": {"type": "number"},
+        "lng": {"type": "number"},
+        "location_text": {"type": "string"},
+        "help_type": {"type": "string", "enum": ["vet", "rescue", "shelter", "volunteer", "any"]},
+        "radius_km": {"type": "number", "default": 5},
+        "emergency": {"type": "boolean", "default": false},
+        "species": {"type": "string", "enum": ["cat", "dog", "other", "unknown"]}
+      },
+      "required": ["help_type"]
+    }
+  },
+  {
+    "name": "send_alert",
+    "description": "Send a case alert to specific responders (volunteers, rescues, vets). Returns how many were reached. Never include the reporter's phone number in the message.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "case_id": {"type": "string"},
+        "recipient_ids": {"type": "array", "items": {"type": "string"}},
+        "message": {"type": "string", "description": "Short alert: species, condition, area, what help is needed."},
+        "share_exact_location": {"type": "boolean", "description": "Only true if the reporter consented.", "default": false}
+      },
+      "required": ["case_id", "recipient_ids", "message"]
+    }
+  },
+  {
+    "name": "notify_owner",
+    "description": "Contact the owner behind a lost-pet report about a possible match. If verification_required is true, the owner must prove ownership before the animal's location is shared.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "case_id": {"type": "string"},
+        "lost_report_id": {"type": "string"},
+        "message": {"type": "string"},
+        "verification_required": {"type": "boolean", "default": true}
+      },
+      "required": ["case_id", "lost_report_id", "message"]
+    }
+  },
+  {
+    "name": "update_case",
+    "description": "Update a case's status or details. Use status 'closed' only with an outcome.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "case_id": {"type": "string"},
+        "status": {"type": "string", "enum": ["open", "help_assigned", "owner_contacted", "at_vet", "at_shelter", "fostered", "closed"]},
+        "outcome": {"type": "string", "enum": ["reunited", "at_vet", "at_shelter", "fostered", "animal_left", "not_found", "duplicate", "other"]},
+        "notes": {"type": "string"},
+        "assigned_to": {"type": "string"}
+      },
+      "required": ["case_id"]
+    }
+  },
+  {
+    "name": "schedule_follow_up",
+    "description": "Schedule a check on a case. When it fires you'll receive a message starting with [FOLLOW-UP]. Every open case should have one.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "case_id": {"type": "string"},
+        "after_minutes": {"type": "integer", "description": "15-30 for urgent, 120-1440 for normal."},
+        "check": {"type": "string", "description": "What to check, e.g. 'Did a volunteer respond?'"}
+      },
+      "required": ["case_id", "after_minutes", "check"]
+    }
+  },
+  {
+    "name": "escalate_to_human",
+    "description": "Hand the case to a human coordinator: cruelty, danger to people, repeated failed alerts, disputes over ownership, or anything outside your scope.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "case_id": {"type": "string"},
+        "reason": {"type": "string"},
+        "priority": {"type": "string", "enum": ["high", "normal"]}
+      },
+      "required": ["reason", "priority"]
+    }
+  }
+]
